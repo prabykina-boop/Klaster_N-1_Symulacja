@@ -1,4 +1,5 @@
 from server import Server
+from weibull_model import generate_residual_ttf
 
 SIM_DURATION = 8760.0  # godziny (1 rok)
 
@@ -8,7 +9,6 @@ class Base_Model_Engine:
     def __init__(self, servers=None):
         self.current_time = 0.0
 
-        # Inicjalizuje 3 serwery
         if servers is not None:
             self.servers = servers
         else:
@@ -17,15 +17,12 @@ class Base_Model_Engine:
         self.state_durations = {'S3': 0.0, 'S2': 0.0, 'S1': 0.0, 'S0': 0.0}
         self.num_failures = 0
 
-        # Zmienne do śledzenia napraw
         self.total_repair_time = 0.0
         self.repair_count = 0
         self.failure_timestamps = []
 
     def get_cluster_state(self) -> str:
-        # Liczy serwery, które nie są w stanie "DOWN"
         num_available = sum(1 for s in self.servers if s.state != "DOWN")
-
         if num_available == 3: return 'S3'
         if num_available == 2: return 'S2'
         if num_available == 1: return 'S1'
@@ -62,18 +59,17 @@ class Base_Model_Engine:
                 self.current_time = SIM_DURATION
                 break
 
-            # Dodaj czas w aktualnym stanie
             self.update_state_duration(current_cluster_state, next_event_time)
             self.current_time += next_event_time
 
-            # Aktualizacja pozostałych TTF/TTR
+            # Aktualizacja stanów i WIEKU
             for s in self.servers:
                 if s.state == "UP":
+                    s.age += next_event_time
                     s.ttf_remaining = max(0.0, s.ttf_remaining - next_event_time)
                 elif s.state == "DOWN":
                     s.ttr_duration = max(0.0, s.ttr_duration - next_event_time)
 
-            # Obsługa zdarzeń
             if event_type == "FAILURE":
                 responsible_server.fail()
                 responsible_server.fail_time = self.current_time
@@ -85,7 +81,12 @@ class Base_Model_Engine:
                 self.total_repair_time += repair_duration
                 self.repair_count += 1
                 responsible_server.fail_time = None
-                responsible_server.start_life()
+
+                # Uwaga: naprawa NIE odmładza serwera.
+                responsible_server.state = "UP"
+                responsible_server.ttr_duration = 0.0
+                # Resztkowy TTF zależny od wieku:
+                responsible_server.ttf_remaining = generate_residual_ttf(responsible_server.age)
 
             current_cluster_state = self.get_cluster_state()
 

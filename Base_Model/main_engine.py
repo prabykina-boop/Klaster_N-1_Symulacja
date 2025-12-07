@@ -1,43 +1,29 @@
+import numpy as np
+import copy
+from server import Server
 from cluster_engine import Base_Model_Engine
 from pm_model import PM_Model_Engine
-from server import Server
-import copy
-import numpy as np
 
-def compare_models_shared_servers(pm_interval: float = 100.0, pm_duration: float = 2.0):
-    # Ustal ziarno, żeby symulacje były powtarzalne
-    seed = np.random.randint(0, 1_000_000)
-    np.random.seed(seed)
-    print(f"Użyte ziarno RNG: {seed}")
+def average_sla(runs=50):
+    base_av = []
+    pm_av = []
 
-    # Tworzymy wspólną bazę serwerów (z tymi samymi wylosowanymi TTF)
-    servers = [Server(i) for i in range(1, 4)]
+    for _ in range(runs):
+        seed = np.random.randint(0, 1_000_000)
+        np.random.seed(seed)
 
-    # Dwa zestawy serwerów z identycznym stanem początkowym
-    base_servers = copy.deepcopy(servers)
-    pm_servers = copy.deepcopy(servers)
+        servers = [Server(i) for i in range(1, 4)]
 
-    # Model bez PM
-    base = Base_Model_Engine(servers=base_servers)
-    base.run_simulation()
-    base_result = base.get_results()
+        base_eng = Base_Model_Engine(servers=copy.deepcopy(servers))
+        base_eng.run_simulation()
+        base_av.append(base_eng.get_results()["availability"])
 
-    # Model z PM
-    pm = PM_Model_Engine(servers=pm_servers,
-                         pm_interval=pm_interval,
-                         pm_duration=pm_duration)
-    pm.run_simulation()
-    pm_result = pm.get_results()
+        pm_eng = PM_Model_Engine(servers=copy.deepcopy(servers))
+        pm_eng.run_simulation()
+        pm_av.append(pm_eng.get_results()["availability"])
 
-    print("\n=== Porównanie modeli (te same dane początkowe serwerów) ===")
-    print(f"Bez PM: dostępność = {base_result['availability']:.6f}, "
-          f"awarii = {base_result['failures']}, napraw = {base_result['repairs']}")
-    print(f"Z PM:   dostępność = {pm_result['availability']:.6f}, "
-          f"awarii = {pm_result['failures']}, napraw = {pm_result['repairs']}, "
-          f"PM = {pm_result['pm_count']}")
-
-    delta = (pm_result['availability'] - base_result['availability']) * 100.0
-    print(f"Różnica dostępności: {delta:+.2f} pp")
+    print(f"Średnie SLA bez PM: {np.mean(base_av):.6f}")
+    print(f"Średnie SLA z  PM:  {np.mean(pm_av):.6f}")
 
 if __name__ == "__main__":
-    compare_models_shared_servers(pm_interval=200.0, pm_duration=2.0)
+    average_sla(runs=50)
