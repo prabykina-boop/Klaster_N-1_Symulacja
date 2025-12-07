@@ -2,7 +2,7 @@ import numpy as np
 
 # --- PARAMETRY CZASU NAPRAWY (TTR) W TRYBIE KOREKCYJNYM ---
 
-TTR_CORRECTIVE_MEAN = 4.0 # Średni czas naprawy awaryjnej (np. 4 godziny)
+TTR_CORRECTIVE_MEAN = 2.0 # Średni czas naprawy awaryjnej (np. 4 godziny)
 TTR_CORRECTIVE_STD = 1.5 # Odchylenie standardowe (duża niepewność, bo to awaria)
 
 def generate_corrective_ttr():
