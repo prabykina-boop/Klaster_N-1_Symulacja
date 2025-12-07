@@ -1,10 +1,10 @@
 from server import Server
 import numpy as np
 
-SIM_DURATION = 8760.0
+SIM_DURATION = 8760.0  # godziny (1 rok)
 
 class PM_Model_Engine:
-    def __init__(self, servers=None):
+    def __init__(self, servers=None, pm_interval: float = 100.0, pm_duration: float = 2.0):
         self.current_time = 0.0
 
         if servers is not None:
@@ -12,25 +12,24 @@ class PM_Model_Engine:
         else:
             self.servers = [Server(i) for i in range(1, 4)]
 
-
         self.state_durations = {'S3': 0.0, 'S2': 0.0, 'S1': 0.0, 'S0': 0.0}
         self.num_failures = 0
         self.repair_count = 0
         self.total_repair_time = 0.0
 
-        #  Nowe zmienne dla PM
-        self.PM_INTERVAL = 100.0  #  ile godzin przegląd techniczny
-        self.PM_DURATION = 2.0    # jak długo trwa PM
+        # Parametry PM
+        self.PM_INTERVAL = pm_interval   # co ile godzin przegląd
+        self.PM_DURATION = pm_duration   # jak długo trwa pojedyncza PM
         self.pm_count = 0
         self.total_pm_time = 0.0
 
-        # Inicjalizacja czasu do pierwszego PM
+        # Inicjalizacja czasu do pierwszego PM (losowy offset)
         for s in self.servers:
-            s.next_pm_due = np.random.uniform(0, self.PM_INTERVAL)
+            s.next_pm_due = np.random.uniform(0.0, self.PM_INTERVAL)
             s.pm_duration = 0.0
 
-    def get_cluster_state(self):
-        #Serwer w stanie DOWN lub PM = niedostępny
+    def get_cluster_state(self) -> str:
+        # Serwer w stanie DOWN lub PM = niedostępny
         num_available = sum(1 for s in self.servers if s.state not in ["DOWN", "PM"])
 
         if num_available == 3: return 'S3'
@@ -38,7 +37,7 @@ class PM_Model_Engine:
         if num_available == 1: return 'S1'
         return 'S0'
 
-    def update_state_duration(self, state, duration):
+    def update_state_duration(self, state: str, duration: float):
         if duration > 0:
             self.state_durations[state] += duration
 
@@ -73,15 +72,16 @@ class PM_Model_Engine:
                     responsible_server = s
 
             if self.current_time + next_event_time >= SIM_DURATION:
-                self.update_state_duration(current_cluster_state, SIM_DURATION - self.current_time)
+                self.update_state_duration(current_cluster_state,
+                                           SIM_DURATION - self.current_time)
                 self.current_time = SIM_DURATION
                 break
 
-            # Aktualizacja czasu
+            # Zaktualizuj czas w obecnym stanie
             self.update_state_duration(current_cluster_state, next_event_time)
             self.current_time += next_event_time
 
-            # Aktualizacja pozostałych czasów
+            # Odliczanie czasów pomocniczych
             for s in self.servers:
                 if s.state == "UP":
                     s.ttf_remaining = max(0.0, s.ttf_remaining - next_event_time)
@@ -91,7 +91,7 @@ class PM_Model_Engine:
                 elif s.state == "PM":
                     s.pm_duration = max(0.0, s.pm_duration - next_event_time)
 
-            # Obsługa zdarzeń
+            # Obsługa zdarzenia
             if event_type == "FAILURE":
                 responsible_server.fail()
                 responsible_server.fail_time = self.current_time
@@ -101,7 +101,7 @@ class PM_Model_Engine:
                 repair_duration = self.current_time - responsible_server.fail_time
                 self.total_repair_time += repair_duration
                 self.repair_count += 1
-                responsible_server.start_life()
+                responsible_server.start_life()  # nowy TTF, stan UP
 
             elif event_type == "PM_START":
                 responsible_server.state = "PM"
@@ -110,15 +110,17 @@ class PM_Model_Engine:
                 self.pm_count += 1
 
             elif event_type == "PM_END":
-                responsible_server.start_life()
+                responsible_server.start_life()   # 'jak nowy' po PM
                 responsible_server.state = "UP"
                 self.total_pm_time += self.PM_DURATION
+                # ustawienie czasu do kolejnej PM jako odliczania w dół
                 responsible_server.next_pm_due = self.PM_INTERVAL
 
             current_cluster_state = self.get_cluster_state()
 
     def get_results(self):
-        availability = 1 - (self.state_durations['S1'] + self.state_durations['S0']) / SIM_DURATION
+        availability = 1.0 - (self.state_durations['S1'] +
+                              self.state_durations['S0']) / SIM_DURATION
         return {
             "availability": availability,
             "failures": self.num_failures,
